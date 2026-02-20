@@ -15,11 +15,6 @@ from torchvision import transforms
 from torchvision.utils import save_image
 from PIL import Image
 
-
-# ──────────────────────────────────────────────
-# Carregamento de imagens
-# ──────────────────────────────────────────────
-
 def carregar_imagens(paths: list[str], verbose: bool = False) -> tuple[torch.Tensor, list[str]]:
     """
     Carrega imagens a partir de uma lista de caminhos e valida que todas
@@ -67,10 +62,6 @@ def carregar_imagens(paths: list[str], verbose: bool = False) -> tuple[torch.Ten
     return batch, nomes
 
 
-# ──────────────────────────────────────────────
-# Criação do filtro médio
-# ──────────────────────────────────────────────
-
 def criar_filtro_medio(M: int, N: int, canais: int) -> torch.Tensor:
     """
     Cria um filtro médio (box filter) de tamanho M×M para `canais` canais.
@@ -94,10 +85,6 @@ def criar_filtro_medio(M: int, N: int, canais: int) -> torch.Tensor:
     kernel = torch.ones(canais, 1, M, N) / (M * N)
     return kernel
 
-
-# ──────────────────────────────────────────────
-# Convolução "same" em batch
-# ──────────────────────────────────────────────
 
 def aplicar_convolucao(
     batch: torch.Tensor,
@@ -126,10 +113,6 @@ def aplicar_convolucao(
     return resultado.cpu()
 
 
-# ──────────────────────────────────────────────
-# Cálculo do desvio padrão local
-# ──────────────────────────────────────────────
-
 def calcular_sigma_local(
     batch_X: torch.Tensor,
     batch_meanX: torch.Tensor,
@@ -155,9 +138,6 @@ def calcular_sigma_local(
     batch_sigma = torch.sqrt(batch_var.clamp(min=0))
     return batch_sigma
 
-# ──────────────────────────────────────────────
-# Salvamento dos resultados
-# ──────────────────────────────────────────────
 
 def salvar_resultados(
     batch: torch.Tensor,
@@ -197,10 +177,6 @@ def salvar_resultados(
         print(f"\nResultados salvos em '{pasta_saida}'.")
 
 
-# ──────────────────────────────────────────────
-# Separar imagem de referência do batch
-# ──────────────────────────────────────────────
-
 def separar_referencia(
     batch: torch.Tensor,
     nomes: list[str],
@@ -232,10 +208,6 @@ def separar_referencia(
     print(f"  Batch restante: {list(batch_restante.shape)}\n")
     return batch_restante, nomes_restantes, ref, nome_ref
 
-
-# ──────────────────────────────────────────────
-# Extracção de ROI rotacionada
-# ──────────────────────────────────────────────
 
 def extrair_roi(
     imagem: torch.Tensor,
@@ -305,10 +277,6 @@ def extrair_roi(
     return roi  # (1, C, roi_h, roi_w)
 
 
-# ──────────────────────────────────────────────
-# Correlação cruzada da ROI com o batch
-# ──────────────────────────────────────────────
-
 def correlacionar_roi_batch(
     roi: torch.Tensor,
     batch: torch.Tensor,
@@ -341,6 +309,7 @@ def correlacionar_roi_batch(
     
     return resposta.cpu()  # (N, C, H, W)
 
+
 def preprocessing(paths: list[str], M: int, N: int, device):
     print("── Carregando imagens ──────────────────────")
     batch_X, nomes = carregar_imagens(paths)
@@ -355,6 +324,7 @@ def preprocessing(paths: list[str], M: int, N: int, device):
     print(f"  batch_normX shape: {list(batch_normX.shape)}\n")
        
     return batch_normX, nomes
+
 
 def carregar_rois(path: str) -> list[tuple[int, int, int, int]]:
     """
@@ -400,6 +370,7 @@ def carregar_rois(path: str) -> list[tuple[int, int, int, int]]:
     print(f"  [rois] {len(rois)} ROI(s) carregada(s) de '{p.name}'")
     return rois
     
+    
 def save_roi(roi, roi_dir, filename, verbose: bool = False):
     # Salvar a ROI usada como template
     pasta_roi = Path(roi_dir)
@@ -409,6 +380,7 @@ def save_roi(roi, roi_dir, filename, verbose: bool = False):
     save_image(roi_norm, nome_roi)
     if verbose:
         print(f"  [ROI salva] {nome_roi}")
+
 
 def refinar_subpixel_2d(mapa: torch.Tensor, linha: int, coluna: int, valor: float):
     """
@@ -546,11 +518,10 @@ def detectar_outliers(melhor_match: list[dict]) -> list[dict]:
     q3 = statistics.median(valores_sorted[(n+1)//2:])
     iqr = q3 - q1
     
-    lower = q1 - 1.5 * iqr
-    upper = q3 + 1.5 * iqr
+    lower = q1 - 2.5 * iqr
     
     for m in melhor_match:
-        m["outlier"] = not (lower <= m["value"] <= upper)
+        m["outlier"] = not (lower <= m["value"] )
     
     return melhor_match
 
@@ -688,9 +659,6 @@ def pipeline(   paths: list[str],
     #print(json.dumps(report, indent=2))
     return report
 
-# ──────────────────────────────────────────────
-# 10. Main — edite aqui as suas entradas
-# ──────────────────────────────────────────────
 
 if __name__ == "__main__":
     imagens = [
