@@ -139,7 +139,7 @@ def calcular_sigma_local(
     return batch_sigma
 
 
-def salvar_resultados(
+def saving_results(
     batch: torch.Tensor,
     nomes: list[str],
     pasta_saida: str,
@@ -177,7 +177,7 @@ def salvar_resultados(
         print(f"\nResultados salvos em '{pasta_saida}'.")
 
 
-def separar_referencia(
+def separate_reference(
     batch: torch.Tensor,
     nomes: list[str],
     idx: int = 0,
@@ -204,42 +204,43 @@ def separar_referencia(
     batch_restante  = torch.cat([batch[:idx], batch[idx+1:]], dim=0)
     nomes_restantes = nomes[:idx] + nomes[idx+1:]
 
-    print(f"  Referência: '{nome_ref}'")
-    print(f"  Batch restante: {list(batch_restante.shape)}\n")
+    print(f"Reference: '{nome_ref}'")
+    print(f"Remaining batch: {list(batch_restante.shape)}\n")
+    
     return batch_restante, nomes_restantes, ref, nome_ref
 
 
-def extrair_roi(
-    imagem: torch.Tensor,
-    centro: tuple[int, int],
-    tamanho: tuple[int, int],
-    theta_graus: float,
+def extract_roi(
+    image: torch.Tensor,
+    center: tuple[int, int],
+    size_roi: tuple[int, int],
+    theta_degrees: float,
 ) -> torch.Tensor:
     """
-    Extrai uma ROI retangular rotacionada de uma imagem usando amostragem afim.
+    It extracts a rotated rectangular ROI from an image using affine sampling.
 
-    A transformação é:
-        1. Translada o centro da ROI para a origem.
-        2. Aplica a rotação -theta (para que a ROI fique alinhada com os eixos).
-        3. Amostra os pixels no espaço original com interpolação bilinear.
+    The transformation is:
+        1. Translates the center of the ROI to the origin.
+        2. Apply -theta rotation (so that the ROI is aligned with the axes).
+        3. Sample pixels in original space with bilinear interpolation.
 
     Args:
-        imagem:      tensor (1, C, H, W) ou (C, H, W) — imagem de entrada.
-        centro:      (cx, cy) em pixels — centro da ROI na imagem original.
-                     Convenção: cx = coluna (eixo x), cy = linha (eixo y).
-        tamanho:     (largura, altura) da ROI em pixels.
-        theta_graus: ângulo de rotação da ROI em graus (sentido anti-horário).
+        image: tensor (1, C, H, W) or (C, H, W) — input image.
+        center: (cx, cy) in pixels — center of the ROI in the original image.
+                     Convention: cx = column (x-axis), cy = row (y-axis).
+        size_roi: (width, height) of the ROI in pixels.
+        theta_degrees: ROI rotation angle in degrees (counterclockwise).
 
     Returns:
-        roi: tensor (1, C, altura, largura) com a ROI extraída.
+        roi: tensor (1, C, height, width) with the extracted ROI.
     """
-    if imagem.dim() == 3:
-        imagem = imagem.unsqueeze(0)                    # (1, C, H, W)
+    if image.dim() == 3:
+        image = image.unsqueeze(0)                    # (1, C, H, W)
 
-    _, C, H, W = imagem.shape
-    cx, cy     = centro
-    roi_w, roi_h = tamanho
-    theta_rad  = torch.tensor(theta_graus * 3.141592653589793 / 180.0)
+    _, C, H, W = image.shape
+    cx, cy     = center
+    roi_w, roi_h = size_roi
+    theta_rad  = torch.tensor(theta_degrees * 3.141592653589793 / 180.0)
 
     cos_t = torch.cos(-theta_rad)
     sin_t = torch.sin(-theta_rad)
@@ -267,7 +268,7 @@ def extrair_roi(
     ]], dtype=torch.float32)                            # (1, 2, 3)
 
     grid = F.affine_grid(theta_afim, (1, C, roi_h, roi_w), align_corners=True)
-    roi  = F.grid_sample(imagem.float(), grid, mode="bilinear",
+    roi  = F.grid_sample(image.float(), grid, mode="bilinear",
                          padding_mode="border", align_corners=True)
     
     # Normalização NCC/PCC do template
@@ -277,23 +278,23 @@ def extrair_roi(
     return roi  # (1, C, roi_h, roi_w)
 
 
-def correlacionar_roi_batch(
+def correlate_roi_batch(
     roi: torch.Tensor,
     batch: torch.Tensor,
     device: torch.device,
 ) -> torch.Tensor:
     """
-    Correlaciona a ROI (usada como kernel) com cada imagem do batch.
-    A operação é uma correlação cruzada 2D depthwise com padding 'same',
-    produzindo um mapa de resposta do mesmo tamanho que as imagens do batch.
+    Correlates the ROI (used as kernel) with each image in the batch.
+    The operation is a 2D depthwise cross-correlation with 'same' padding,
+    producing a response map the same size as the batch images.
 
     Args:
-        roi:    tensor (1, C, roi_h, roi_w) — template/kernel.
-        batch:  tensor (N, C, H, W) — imagens a pesquisar.
-        device: dispositivo PyTorch.
+        roi: tensor (1, C, roi_h, roi_w) — template/kernel.
+        batch: tensor (N, C, H, W) — images to search.
+        device: PyTorch device.
 
     Returns:
-        resposta: tensor (N, C, H, W) com os mapas de correlação.
+        answer: tensor (N, C, H, W) with correlation maps.
     """
     _, C, roi_h, roi_w = roi.shape
     pad_h = roi_h // 2
@@ -311,7 +312,7 @@ def correlacionar_roi_batch(
 
 
 def preprocessing(paths: list[str], M: int, N: int, device):
-    print("── Carregando imagens ──────────────────────")
+    #print("── Carregando imagens ──────────────────────")
     batch_X, nomes = carregar_imagens(paths)
 
     batch_meanX = aplicar_convolucao(batch_X, M, N, device)
@@ -321,24 +322,24 @@ def preprocessing(paths: list[str], M: int, N: int, device):
     #print(f"  batch_sigmaX shape: {list(batch_sigmaX.shape)}\n")
 
     batch_normX = (batch_X - batch_meanX) / batch_sigmaX.clamp(min=1e-8)
-    print(f"  batch_normX shape: {list(batch_normX.shape)}\n")
+    #print(f"  batch_normX shape: {list(batch_normX.shape)}\n")
        
     return batch_normX, nomes
 
 
-def carregar_rois(path: str) -> list[tuple[int, int, int, int]]:
+def load_rois_file_from_path(path: str) -> list[tuple[int, int, int, int]]:
     """
-    Lê um arquivo de texto com definições de ROIs.
-    Cada linha deve conter 4 inteiros separados por espaços:
-        cy cx n_linhas n_colunas
-    Linhas vazias e comentários (iniciados com '#') são ignorados.
+    Reads a text file with ROI definitions.
+    Each line must contain 4 integers separated by spaces:
+        cy cx n_rows n_columns
+    Empty lines and comments (starting with '#') are ignored.
 
     Returns:
-        Lista de tuplas (cy, cx, n_linhas, n_colunas).
+        List of tuples (cy, cx, n_lines, n_columns).
 
     Raises:
-        FileNotFoundError: se o arquivo não existir.
-        ValueError: se alguma linha tiver formato inválido.
+        FileNotFoundError: if the file does not exist.
+        ValueError: if any line has an invalid format.
     """
     rois: list[tuple[int, int, int, int]] = []
     p = Path(path)
@@ -367,11 +368,12 @@ def carregar_rois(path: str) -> list[tuple[int, int, int, int]]:
 
             rois.append((cy, cx, n_linhas, n_colunas))
 
-    print(f"  [rois] {len(rois)} ROI(s) carregada(s) de '{p.name}'")
+    print(f"{len(rois)} ROI(s) loaded from: '{p.name}'")
+    
     return rois
     
     
-def save_roi(roi, roi_dir, filename, verbose: bool = False):
+def save_roi_image_in_path(roi, roi_dir, filename, verbose: bool = False):
     # Salvar a ROI usada como template
     pasta_roi = Path(roi_dir)
     pasta_roi.mkdir(parents=True, exist_ok=True)
@@ -379,38 +381,38 @@ def save_roi(roi, roi_dir, filename, verbose: bool = False):
     nome_roi = pasta_roi / filename
     save_image(roi_norm, nome_roi)
     if verbose:
-        print(f"  [ROI salva] {nome_roi}")
+        print(f"ROI saven in image: '{nome_roi}'")
 
 
 def refinar_subpixel_2d(mapa: torch.Tensor, linha: int, coluna: int, valor: float):
     """
-    Refinamento subpixel via ajuste quadrático 2D (janela 3x3).
-    Retorna (linha_sub, coluna_sub).
+    Subpixel refinement via 2D quadratic adjustment (3x3 window).
+    Returns (sub_row, sub_column, sub_value).
     
-    Superfície quadrática ajustada:
+    Fitted quadratic surface:
         f(x,y) = a*x^2 + b*y^2 + c*x*y + d*x + e*y + f
 
-    O máximo ocorre onde o gradiente é zero:
+    The maximum occurs where the gradient is zero:
         df/dx = 2*a*x + c*y + d = 0
         df/dy = 2*b*y + c*x + e = 0
 
-    Isso gera o sistema linear 2x2:
+    This generates the 2x2 linear system:
         [ 2*a   c  ] [ x ] = -[ d ]
         [  c   2*b ] [ y ]    [ e ]
 
-    Ou de forma compacta:
+    Or in compact form:
         H * [x y]^T = -g
-    onde
+    where
         H = [ 2*a   c  ]
             [  c   2*b ]
 
         g = [ d ]
             [ e ]
 
-    Resolvendo:
+    Solving:
         [x y]^T = - H^{-1} * g
 
-    Esse (x,y) é o deslocamento subpixel relativo ao centro da janela 3x3.
+    This (x,y) is the subpixel displacement relative to the center of the 3x3 window.
     """
 
     H, W = mapa.shape
@@ -469,19 +471,17 @@ def refinar_subpixel_2d(mapa: torch.Tensor, linha: int, coluna: int, valor: floa
     return float(linha + dy), float(coluna + dx), float(new_value)
 
 
-def encontrar_melhor_match(
+def find_best_match(
     resposta: torch.Tensor,
 ) -> tuple[int, int, float]:
     """
-    Encontra a posição de maior correlação num mapa de resposta.
+    Finds the position of highest correlation in a response map.
 
     Args:
-        resposta: tensor (1, C, H, W) — mapa de correlação de UMA imagem.
+        answer: tensor (1, C, H, W) -- correlation map of ONE image.
 
     Returns:
-        (linha, coluna, valor) do pixel com maior resposta (média dos canais).
-            
-        
+        (row, column, value) of the pixel with the highest response (channel average).
     """
     # Média dos canais → (H, W)
     mapa = resposta.squeeze(0).mean(dim=0)
@@ -496,10 +496,10 @@ def encontrar_melhor_match(
     return linha_sub, coluna_sub, valor_sub
     
     
-def detectar_outliers(melhor_match: list[dict]) -> list[dict]:
+def detect_outliers(melhor_match: list[dict]) -> list[dict]:
     """
-    Detecta outliers nos valores de correlação usando o critério IQR.
-    Marca cada entrada com 'outlier': True/False.
+    Detects outliers in correlation values ​​using the IQR criterion.
+    Mark each entry with 'outlier': True/False.
     """
 
     
@@ -526,8 +526,8 @@ def detectar_outliers(melhor_match: list[dict]) -> list[dict]:
     return melhor_match
 
 def print_fold(cy,cx,n_linhas,n_colunas, melhor_match):
-    print("\n══ Melhores matches ════════════════════════════════════════")
-    print(f"pos=({cy}, {cx})", f"tamanho=({n_linhas}x{n_colunas})")
+    print("\n══ Best matches ════════════════════════════════════════════")
+    print(f"pos=({cy}, {cx})", f"size=({n_linhas}x{n_colunas})")
     for m in melhor_match:
         flag = "  ⚠ OUTLIER" if m["outlier"] else ""
         print(
@@ -535,7 +535,7 @@ def print_fold(cy,cx,n_linhas,n_colunas, melhor_match):
             f"roi={m['roi_idx']}  "
             f"theta={m['theta']:5.2f}°  "
             f"pos=({m['line']:.4f}, {m['column']:.4f})  "
-            f"tamanho=({m['n_lines']}x{m['n_columns']})  "
+            f"size=({m['n_lines']}x{m['n_columns']})  "
             f"val={m['value']:.4f}"
             f"{flag}"
         )
@@ -550,16 +550,20 @@ def pipeline(   paths: list[str],
                 angle_min: float = 0.0,
                 angle_max: float = 4.0,  
                 angle_steps: int = 21,
+                try_device: str = "cuda",
                 pasta_saida: str = "output") -> None:
     """
-    Orquestra o pipeline completo:
-        carregar → normalizar → separar ref → extrair ROI → correlacionar → salvar
+    Orchestrates the complete pipeline:
+        load → normalize → separate ref → extract ROI → correlate → save
     """
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Dispositivo: {device}\n")
+    if try_device=="cuda" and torch.cuda.is_available():
+        device = torch.device("cuda")
+    else:
+        device = torch.device("cpu")
+        
+    print(f"Device: {device}\n")
     
-    rois = carregar_rois(rois_path)
+    rois = load_rois_file_from_path(rois_path)
 
     media_linhas  = round(sum(r[2] for r in rois) / len(rois))
     media_colunas = round(sum(r[3] for r in rois) / len(rois))
@@ -570,12 +574,11 @@ def pipeline(   paths: list[str],
 
     batch_normX, nomes = preprocessing(paths, M, N, device)
 
-    print("── Salvando batch_normX ────────────────────")
-    #salvar_resultados(batch_meanX,  nomes,      os.path.join(pasta_saida, "mean"))
-    #salvar_resultados(batch_sigmaX, nomes,      os.path.join(pasta_saida, "sigma"))
-    salvar_resultados(batch_normX,  nomes,      os.path.join(pasta_saida, "norm"), normalizar=True)
+    #saving_results(batch_meanX,  nomes,      os.path.join(pasta_saida, "mean"))
+    #saving_results(batch_sigmaX, nomes,      os.path.join(pasta_saida, "sigma"))
+    saving_results(batch_normX,  nomes,      os.path.join(pasta_saida, "norm"), normalizar=True)
 
-    batch_rest, nomes_rest, ref, nome_ref = separar_referencia(batch_normX, nomes)
+    batch_rest, nomes_rest, ref, nome_ref = separate_reference(batch_normX, nomes)
 
     print("── Init ────────────────────────────────────")
     
@@ -608,19 +611,19 @@ def pipeline(   paths: list[str],
         thetas = np.linspace(angle_min, angle_max, angle_steps)
         for ida, roi_theta in enumerate(tqdm(thetas, desc=f"roi={idx:3d} thetas")):
 
-            roi = extrair_roi(
+            roi = extract_roi(
                 ref,
-                centro=(cx, cy),          # sua função usa (coluna, linha)
-                tamanho=(n_colunas, n_linhas),  # (largura, altura)
-                theta_graus=roi_theta,
+                center=(cx, cy),          # sua função usa (coluna, linha)
+                size_roi=(n_colunas, n_linhas),  # (largura, altura)
+                theta_degrees=roi_theta,
             )
 
-            resposta = correlacionar_roi_batch(roi, batch_rest, device)
+            resposta = correlate_roi_batch(roi, batch_rest, device)
 
 
             # ── Verificar se é o melhor match por imagem ──────────
             for i, nome in enumerate(nomes_rest):
-                linha_m, col_m, val_m = encontrar_melhor_match(resposta[i].unsqueeze(0))
+                linha_m, col_m, val_m = find_best_match(resposta[i].unsqueeze(0))
                 if val_m > melhor_match[i]["value"]:
                     melhor_match[i] = {
                         "image"   : nome,
@@ -635,7 +638,7 @@ def pipeline(   paths: list[str],
 
 
             '''
-            salvar_resultados(  resposta, 
+            saving_results(  resposta, 
                                 nomes_rest, 
                                 os.path.join(pasta_saida, f"correlacao_{idx}_{roi_theta:.3f}"),  
                                 normalizar=True)
@@ -643,11 +646,11 @@ def pipeline(   paths: list[str],
             
             roi_dir  = os.path.join(pasta_saida, "roi")
             filename = f"roi_{idx}_{roi_theta:.3f}.png"
-            save_roi(roi, roi_dir, filename)
+            save_roi_image_in_path(roi, roi_dir, filename)
             '''
             
         # ── Relatório final ───────────────────────────────────────────
-        melhor_match = detectar_outliers(melhor_match)
+        melhor_match = detect_outliers(melhor_match)
         
         for i, nome in enumerate(nomes_rest):
             report[nome][idx]=melhor_match[i].copy()
@@ -684,7 +687,8 @@ if __name__ == "__main__":
                         angle_min = -4.0,
                         angle_max = +4.0,  
                         angle_steps = 41,
-                        pasta_saida="output")
+                        pasta_saida="output",
+                        try_device="cuda")
     
     with open(os.path.join("output","dados.json"), 'w') as f:
         json.dump(report, f, indent=2)
